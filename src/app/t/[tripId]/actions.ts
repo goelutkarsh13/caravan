@@ -7,6 +7,7 @@ import { DomainError } from "@/server/errors";
 import { currentMember } from "@/server/identity";
 import { addOption, closePoll, createPoll, setVote } from "@/server/polls";
 import { rotateInviteCode } from "@/server/trips";
+import { optionSchema } from "@/lib/validation";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -22,13 +23,6 @@ async function run(tripId: string, fn: (memberId: string) => Promise<unknown>): 
   revalidatePath(`/t/${tripId}`);
   return { ok: true };
 }
-
-const optionSchema = z.object({
-  label: z.string().trim().min(1).max(120),
-  url: z.url().max(500).optional().or(z.literal("").transform(() => undefined)),
-  startDate: z.iso.date().optional(),
-  endDate: z.iso.date().optional(),
-});
 
 const createPollSchema = z.object({
   question: z.string().trim().min(1).max(200),

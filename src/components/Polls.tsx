@@ -134,7 +134,7 @@ function PollCard({ poll, tripId, me, memberName, memberCount, onChanged }: Prop
                       {o.endDate && o.endDate !== o.startDate ? ` → ${o.endDate}` : ""}
                     </span>
                   )}
-                  {o.url && (
+                  {o.url && /^https?:\/\//.test(o.url) && (
                     <a href={o.url} target="_blank" rel="noreferrer noopener" className="ml-2 text-brand underline">
                       link
                     </a>
