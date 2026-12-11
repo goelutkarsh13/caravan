@@ -18,14 +18,6 @@ export interface SyncClaims {
 
 export const SYNC_TOKEN_TTL_SECONDS = 10 * 60;
 
-export function docNameForTrip(tripId: string): string {
-  return `trip:${tripId}`;
-}
-
-export function tripIdFromDocName(documentName: string): string | null {
-  return documentName.startsWith("trip:") ? documentName.slice(5) : null;
-}
-
 function getSecret(secret?: string): string {
   const s = secret ?? process.env.SYNC_TOKEN_SECRET;
   if (!s || s.length < 16) {
