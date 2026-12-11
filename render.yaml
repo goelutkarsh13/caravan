@@ -1,0 +1,19 @@
+# Render Blueprint for the itinerary sync server (Hocuspocus).
+# The Next.js app runs on Vercel; see "Deploying" in the README.
+services:
+  - type: web
+    name: caravan-sync
+    runtime: node
+    plan: free
+    region: virginia # next to Neon us-east-1 and Vercel iad1
+    branch: main
+    # tsx (which runs the TypeScript server) is a dev dependency.
+    buildCommand: npm ci --include=dev
+    startCommand: npm run start:sync
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # Neon pooled connection string, same as the app's
+        sync: false
+      - key: SYNC_TOKEN_SECRET # must match the value set on Vercel
+        sync: false

@@ -91,9 +91,32 @@ sync-server/                Hocuspocus server and its integration tests
 
 ## Deploying
 
-- Next.js: any Node host or Vercel. Set `DATABASE_URL`, `SYNC_TOKEN_SECRET`, `NEXT_PUBLIC_SYNC_URL` (`wss://…`).
-- Sync server: one always-on Node process (Fly.io, Railway, Render…) with `DATABASE_URL`, `SYNC_TOKEN_SECRET`, `PORT`. Run `npm run start:sync`. `/healthz` returns `ok`.
-- Run `npm run db:deploy` on release to apply migrations.
+Free tiers, no credit card: **Neon** (Postgres), **Vercel Hobby** (Next.js) and **Render Free** (sync server). All three sit in US East.
+
+| Piece | Host | Config in repo |
+| --- | --- | --- |
+| Postgres | Neon, created from Vercel's Storage tab | `prisma.config.ts` migrates over `DATABASE_URL_UNPOOLED` when set |
+| Next.js app | Vercel | `vercel.json`: production builds run `prisma migrate deploy` first |
+| Sync server | Render | `render.yaml` (Blueprint), health check on `/healthz` |
+
+Environment variables:
+
+| Variable | Vercel | Render |
+| --- | --- | --- |
+| `DATABASE_URL` (Neon pooled) | set by the Neon integration | copy from Vercel |
+| `DATABASE_URL_UNPOOLED` (Neon direct) | set by the Neon integration | not needed |
+| `SYNC_TOKEN_SECRET` | `openssl rand -hex 32` | the same value |
+| `NEXT_PUBLIC_SYNC_URL` | `wss://<render service>.onrender.com` | not needed |
+
+Render sets `PORT` itself; don't set `SYNC_PORT` there.
+
+Steps:
+
+1. Render: New → Blueprint → pick this repo. Fill in `SYNC_TOKEN_SECRET` and, once step 2 is done, `DATABASE_URL`. Note the service URL.
+2. Vercel: Add New → Project → import this repo. Before the first deploy, Storage → Create → Neon, and connect it to the project. Add `SYNC_TOKEN_SECRET` and `NEXT_PUBLIC_SYNC_URL`, then deploy. The build applies migrations.
+3. Paste Neon's pooled `DATABASE_URL` into Render and redeploy it.
+
+Free-tier caveat: Render's free service sleeps after 15 minutes with no traffic and takes about a minute to wake. An open trip page keeps it awake (presence messages count as traffic). After a sleep, the first person sees "connecting" for up to a minute; the itinerary is still readable and editable from the browser's local copy, and edits sync once it wakes. Moving to an always-on host only needs a different start target; nothing in the code depends on Render.
 
 ## Known limits (V1)
 
