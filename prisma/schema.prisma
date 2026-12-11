@@ -1,0 +1,142 @@
+// Caravan data model.
+//
+// Two kinds of state live here:
+//  1. Server-authoritative relational data (trips, members, polls, votes).
+//     Every write goes through a Next.js server action, so Postgres
+//     constraints are the conflict-resolution mechanism.
+//  2. The collaborative itinerary, which is a Yjs CRDT document. Postgres
+//     only stores its encoded state (TripDoc.state); merging happens in Yjs.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Trip {
+  id          String    @id @default(cuid())
+  name        String
+  destination String?
+  /// Random, unguessable code used in the invite link (/join/<code>).
+  /// The organiser can rotate it to revoke the old link.
+  inviteCode  String    @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  members Member[]
+  polls   Poll[]
+  doc     TripDoc?
+}
+
+enum MemberRole {
+  ORGANISER
+  PARTICIPANT
+}
+
+/// A person on a trip. There are no accounts in V1: a member is identified
+/// by a random per-browser key kept in an httpOnly cookie. Only its SHA-256
+/// hash is stored, so a database leak does not leak usable keys.
+model Member {
+  id            String     @id @default(cuid())
+  tripId        String
+  displayName   String
+  role          MemberRole @default(PARTICIPANT)
+  deviceKeyHash String
+  joinedAt      DateTime   @default(now())
+
+  trip         Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  pollsCreated Poll[]
+  options      PollOption[]
+  votes        Vote[]
+
+  @@unique([tripId, deviceKeyHash])
+  @@index([deviceKeyHash])
+}
+
+enum PollKind {
+  DATES
+  PLACE
+  STAY
+  OTHER
+}
+
+enum PollStatus {
+  OPEN
+  CLOSED
+}
+
+model Poll {
+  id            String     @id @default(cuid())
+  tripId        String
+  kind          PollKind   @default(OTHER)
+  question      String
+  /// false: each member picks at most one option. true: approval voting.
+  multiChoice   Boolean    @default(false)
+  status        PollStatus @default(OPEN)
+  createdById   String
+  createdAt     DateTime   @default(now())
+  closedAt      DateTime?
+
+  trip      Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  createdBy Member       @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  options   PollOption[]
+  votes     Vote[]
+
+  @@index([tripId, createdAt])
+}
+
+model PollOption {
+  id          String    @id @default(cuid())
+  pollId      String
+  label       String
+  /// Optional link out (Airbnb listing, Maps place, etc.). Caravan never books.
+  url         String?
+  /// Used by DATES polls.
+  startDate   DateTime? @db.Date
+  endDate     DateTime? @db.Date
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  poll      Poll   @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  createdBy Member @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  votes     Vote[]
+
+  @@index([pollId])
+}
+
+/// One row per (member, choice).
+///
+/// choiceKey makes "one vote per member" a database constraint instead of
+/// application logic: for single-choice polls it is the constant "single",
+/// so a member can hold only one row per poll and changing your vote is an
+/// atomic upsert. For multi-choice polls it is the option id, so each option
+/// can be approved once. Two tabs voting at the same instant cannot produce
+/// a double vote.
+model Vote {
+  id        String   @id @default(cuid())
+  pollId    String
+  optionId  String
+  memberId  String
+  choiceKey String
+  updatedAt DateTime @updatedAt
+
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  member Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, memberId, choiceKey])
+  @@index([optionId])
+}
+
+/// The itinerary's Yjs document, stored as a single encoded update.
+/// Written by the sync server (Hocuspocus), never by Next.js.
+model TripDoc {
+  tripId    String   @id
+  state     Bytes
+  updatedAt DateTime @updatedAt
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
